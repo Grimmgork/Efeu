@@ -14,38 +14,26 @@ public class ValueNodeCommands
 {
     private IEfeuUnitOfWork unitOfWork;
     private IValueNodeQueries valueNodeQueries;
+    private ValueNodeContext nodeContext;
     
-    public ValueNodeCommands(IEfeuUnitOfWork unitOfWork, IValueNodeQueries valueNodeQueries)
+    public ValueNodeCommands(IEfeuUnitOfWork unitOfWork, IValueNodeQueries valueNodeQueries, ValueNodeContext nodeContext)
     {
         this.unitOfWork = unitOfWork;
         this.valueNodeQueries = valueNodeQueries;
+        this.nodeContext = nodeContext;
     }
     
     public async Task<EfeuValueHash[]> WriteAsync(EfeuValue[] values)
     {
         await unitOfWork.BeginAsync();
-        EfeuValueSerializerOptions serializerOptions = new()
-        {
-            Writer = new EfeuValueBinaryWriter(),
-            Hasher = new Sha256EfeuValueHasher()
-        };
-        
-        EfeuValueSerializationResult result = EfeuValueSerializer.Serialize(values, serializerOptions);
-        
-        await valueNodeQueries.WriteAsync(result);
+        EfeuValueHash[] result = await nodeContext.WriteAsync(values);
         await unitOfWork.CompleteAsync();
-        return result.Hashes;
+        return result;
     }
     
     public async Task<EfeuValue[]> ReadAsync(EfeuValueHash[] hashes)
     {
-        EfeuValueSerializationResult result = await valueNodeQueries.ReadAsync(hashes);
-        EfeuValueDeserializerOptions deserializerOptions = new EfeuValueDeserializerOptions()
-        {
-            Reader = new EfeuValueBinaryReader()
-        };
-        
-        EfeuValue[] values = EfeuValueDeserializer.Deserialize(result, deserializerOptions);
+        EfeuValue[] values = await nodeContext.ReadAsync(hashes);
         return values;
     }
     

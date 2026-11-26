@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using Efeu.Integration.Commands;
 using Efeu.Integration.Utils.Serialization;
 
 namespace Efeu.Integration;
@@ -12,7 +13,7 @@ using System.Linq;
 
 public static class MappingExtensions
 {
-    public static TriggerEntity MapToTriggerEntity(this EfeuTrigger model, EfeuValueSerializer serializer)
+    public static TriggerEntity MapToTriggerEntity(this EfeuTrigger model, IValueNodeWriter nodeWriter)
     {
         return new TriggerEntity()
         {
@@ -21,12 +22,12 @@ public static class MappingExtensions
             CorrelationId = model.CorrelationId,
             CreationTime = model.CreationTime,
             Group = model.Group,
-            Input = serializer.Serialize(model.Input),
+            Input = nodeWriter.Add(model.Input),
             Matter = model.Matter,
             Position = model.Position,
-            Scope = serializer.Serialize(new EfeuHash(model.Scope.Constants)),
+            Scope = nodeWriter.Add(new EfeuHash(model.Scope.Constants)),
             LoopbackScope = model.Scope.Loopback == null ? 
-                EfeuValueHash.Empty : serializer.Serialize(new EfeuHash(model.Scope.Loopback.Scope.Constants)),
+                EfeuValueHash.Nil : nodeWriter.Add(new EfeuHash(model.Scope.Loopback.Scope.Constants)),
             LoopbackPosition = model.Scope.Loopback?.Position ?? "",
             Tag = model.Tag,
             Type = model.Type
@@ -87,14 +88,14 @@ public static class MappingExtensions
         };
     }
 
-    public static EffectEntity MapToEffectEntity(this EfeuMessage model, EfeuValueSerializer serializer)
+    public static EffectEntity MapToEffectEntity(this EfeuMessage model, IValueNodeWriter writeContext)
     {
         return new EffectEntity()
         {
             Id = model.Id,
             Type = model.Type,
             Tag = model.Tag,
-            Input = serializer.Serialize(model.Payload),
+            Input = writeContext.Add(model.Payload),
             CorrelationId = model.CorrelationId,
             CreationTime = model.Timestamp,
             Matter = model.Matter,

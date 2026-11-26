@@ -22,37 +22,41 @@ public class EfeuValueSerializer
 {
     private IEfeuValueWriter writer;
     private IEfeuValueHasher hasher;
-
-    private Dictionary<EfeuValueHash, ValueNodeEntity> nodes = new ();
-    private List<ValueNodeReferenceEntity> references = [];
+    
     private List<EfeuValueHash> rootHashes = [];
+    
+    private EfeuValueSerializationResult serializationResult =  new ();
     
     public static EfeuValueSerializationResult Serialize(EfeuValue[] roots, EfeuValueSerializerOptions options)
     {
         EfeuValueSerializer serializer = new EfeuValueSerializer(options);
         serializer.Serialize(roots);
-        return serializer.End();
+        return serializer.Flush();
     }
     
-    private EfeuValueSerializer(EfeuValueSerializerOptions options)
+    public EfeuValueSerializer(EfeuValueSerializerOptions options)
     {
         this.writer = options.Writer;
         this.hasher = options.Hasher;
     }
-    
-    public static EfeuValueSerializer Begin(EfeuValueSerializerOptions options)
+
+    public EfeuValueSerializationResult Flush()
     {
-        return new EfeuValueSerializer(options);
+        serializationResult.Hashes = rootHashes.ToArray();
+        rootHashes.Clear();
+        EfeuValueSerializationResult result = serializationResult;
+        serializationResult = new EfeuValueSerializationResult();
+        return result;
     }
 
-    public EfeuValueSerializationResult End()
+    public static EfeuValueHash Nil()
     {
-        return new EfeuValueSerializationResult()
-        {
-            Hashes = rootHashes.ToArray(),
-            Nodes = nodes,
-            References = references
-        };
+        return new EfeuValueHash([0]);
+    }
+
+    public static bool IsInline(EfeuValueHash hash)
+    {
+        return hash.Length < 32;
     }
 
     public static Type GetEfeuObjectType(byte code)
@@ -126,19 +130,19 @@ public class EfeuValueSerializer
         else
         {
             EfeuValueHash hash = new EfeuValueHash(hasher.Hash(payload).ToArray());
-            if (!nodes.ContainsKey(hash))
+            if (!serializationResult.Nodes.ContainsKey(hash))
             {
-                nodes.Add(hash, new ValueNodeEntity()
+                serializationResult.Nodes.Add(hash, new ValueNodeEntity()
                 {
                     Hash = hash,
                     Payload = payload
                 });
-
+                
                 foreach (EfeuValueHash child in children)
                 {
                     if (child.Length >= 32)
                     {
-                        this.references.Add(new ValueNodeReferenceEntity()
+                        serializationResult.References.Add(new ValueNodeReferenceEntity()
                         {
                             SourceHash = hash,
                             TargetHash = child

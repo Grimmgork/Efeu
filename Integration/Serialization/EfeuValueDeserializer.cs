@@ -21,11 +21,6 @@ public class EfeuValueDeserializer
     {
         this.reader = options.Reader;
     }
-
-    public EfeuValueHash[] GetNotDeserialized(IEnumerable<EfeuValueHash> hashes)
-    {
-        return hashes.Where(i => i.Length < 64 || cache.ContainsKey(i)).ToArray();
-    }
     
     public static EfeuValue[] Deserialize(EfeuValueSerializationResult result, EfeuValueDeserializerOptions options)
     {
@@ -38,23 +33,13 @@ public class EfeuValueDeserializer
         return new EfeuValueDeserializer(options);
     }
 
-    public EfeuValue[] Deserialize(EfeuValueSerializationResult result)
+    private EfeuValue[] Deserialize(EfeuValueSerializationResult result)
     {
         EfeuValue[] results = new EfeuValue[result.Hashes.Length];
         nodes = result.Nodes;
         for (int i = 0; i < result.Hashes.Length; i++)
         {
             results[i] = Deserialize(result.Hashes[i]);
-        }
-        return results;
-    }
-
-    public EfeuValue[] Resolve(EfeuValueHash[] hashes)
-    {
-        EfeuValue[] results = new EfeuValue[hashes.Length];
-        for (int i = 0; i < hashes.Length; i++)
-        {
-            results[i] = Deserialize(hashes[i]);
         }
         return results;
     }
@@ -69,7 +54,7 @@ public class EfeuValueDeserializer
         byte[] payload;
         if (hash.Length < 32)
         {
-            payload = Convert.FromHexString(hash.ToString());
+            payload = hash.Span.ToArray();
         }
         else
         {

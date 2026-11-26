@@ -1,13 +1,10 @@
-﻿using Antlr4.Build.Tasks;
-using Efeu.Integration.Entities;
-using Efeu.Integration.Foreign;
+﻿using Efeu.Integration.Entities;
 using Efeu.Integration.Persistence;
 using Efeu.Runtime;
 using Efeu.Runtime.Value;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using Efeu.Integration.Utils.Serialization;
 
@@ -18,39 +15,30 @@ internal class EffectCommands : IEffectCommands
     private readonly IEfeuUnitOfWork unitOfWork;
     private readonly IEffectQueries effectQueries;
 
-    private readonly ITriggerCommands triggerCommands;
     private readonly ITriggerQueries triggerQueries;
     private readonly IBehaviourQueries behaviourQueries;
     private readonly IDeduplicationKeyCommands deduplicationKeyCommands;
-    private readonly IValueNodeQueries valueNodeQueries;
+    private readonly ValueNodeContext nodeContext;
 
-    public EffectCommands(IEffectQueries effectQueries, IEfeuUnitOfWork unitOfWork, ITriggerCommands triggerCommands, ITriggerQueries triggerQueries, IBehaviourQueries behaviourQueries, IDeduplicationKeyCommands deduplicationKeyCommands, IValueNodeQueries valueNodeQueries)
+    public EffectCommands(IEffectQueries effectQueries, IEfeuUnitOfWork unitOfWork, ITriggerCommands triggerCommands,
+        ITriggerQueries triggerQueries, IBehaviourQueries behaviourQueries,
+        IDeduplicationKeyCommands deduplicationKeyCommands, ValueNodeContext nodeContext)
     {
         this.effectQueries = effectQueries;
         this.unitOfWork = unitOfWork;
-        this.triggerCommands = triggerCommands;
         this.triggerQueries = triggerQueries;
         this.behaviourQueries = behaviourQueries;
         this.deduplicationKeyCommands = deduplicationKeyCommands;
-        this.valueNodeQueries = valueNodeQueries;
+        this.nodeContext = nodeContext;
     }
 
     public async Task CreateEffect(EfeuMessage message)
     {
         await unitOfWork.BeginAsync();
-        EfeuValueSerializerOptions serializerOptions = new ()
-        {
-            Hasher = new Sha256EfeuValueHasher(),
-            Writer = new EfeuValueBinaryWriter()
-        };
-        
-        EfeuValueSerializer efeuValueSerializer = EfeuValueSerializer.Begin(serializerOptions);
-
-        EffectEntity effectEntity = message.MapToEffectEntity(efeuValueSerializer);
+        IValueNodeWriter writer = nodeContext.BeginWrite();
+        EffectEntity effectEntity = message.MapToEffectEntity(writer);
         await effectQueries.CreateAsync(effectEntity);
-
-        EfeuValueSerializationResult serializationResult = efeuValueSerializer.End();
-        await valueNodeQueries.WriteAsync(serializationResult);
+        await writer.WriteAsync();
         await unitOfWork.CompleteAsync();
     }
 
@@ -66,16 +54,9 @@ internal class EffectCommands : IEffectCommands
 
     public async Task SkipEffect(Guid id, DateTimeOffset timestamp, EfeuValue output = default)
     {
-        EfeuValueSerializerOptions serializerOptions = new EfeuValueSerializerOptions()
-        {
-            Writer = new EfeuValueBinaryWriter(),
-            Hasher = new Sha256EfeuValueHasher()
-        };
-        
-        EfeuValueSerializationResult serializationResult = EfeuValueSerializer.Serialize([output], serializerOptions);
-        
-        await valueNodeQueries.WriteAsync(serializationResult);
-        await effectQueries.CompleteSuspendedEffectAsync(id, timestamp, serializationResult.Hashes[0]); 
+        IValueNodeWriter writer = nodeContext.BeginWrite();
+        await effectQueries.CompleteSuspendedEffectAsync(id, timestamp, writer.Add(output));
+        await writer.WriteAsync();
     }
 
     public Task AbortEffect(Guid id)
@@ -156,7 +137,8 @@ internal class EffectCommands : IEffectCommands
     private async Task ProcessMessagesAsync(EfeuMessage[] messages, EfeuTrigger[] additionalTriggers)
     {
         TriggerEntity[] allTriggerEntities = await triggerQueries.GetAllAsync();
-        TriggerProcessingContext context = new TriggerProcessingContext(allTriggerEntities, behaviourQueries, valueNodeQueries, additionalTriggers);
+        TriggerMatchContext triggerMatchContext = new TriggerMatchContext(allTriggerEntities, behaviourQueries,
+            nodeContext, additionalTriggers);
 
         int iterations = 0;
         Stack<EfeuMessage> messageStack = new Stack<EfeuMessage>(messages);
@@ -174,48 +156,36 @@ internal class EffectCommands : IEffectCommands
                 if (iterations > 50)
                     throw new Exception($"infinite loop detected! ({iterations} iterations)");
 
-                EfeuTrigger[] matchingTriggers = await context.GetMatchingTriggersAsync(message);
+                EfeuTrigger[] matchingTriggers = await triggerMatchContext.GetMatchingTriggersAsync(message);
                 foreach (EfeuTrigger trigger in matchingTriggers)
                 {
                     EfeuRuntime runtime = EfeuRuntime.RunTrigger(trigger, message);
-                    context.Apply(runtime);
+                    triggerMatchContext.Apply(runtime);
 
                     foreach (EfeuMessage newMessage in runtime.Messages)
                         messageStack.Push(newMessage);
                 }
             }
         }
+        
+        IValueNodeWriter valueNodeWriter = nodeContext.BeginWrite();
 
-        EfeuValueSerializerOptions serializerOptions = new ()
+        List<TriggerEntity> createdTriggers = [];
+        foreach (EfeuTrigger trigger in triggerMatchContext.CreatedTriggers)
         {
-            Hasher = new Sha256EfeuValueHasher(),
-            Writer = new EfeuValueBinaryWriter()
-        };
-        
-        EfeuValueSerializer efeuValueSerializer = EfeuValueSerializer.Begin(serializerOptions);
-        
-        int i = 0;
-        TriggerEntity[] createdTriggers = new TriggerEntity[context.CreatedTriggers.Count];
-        foreach (EfeuTrigger trigger in context.CreatedTriggers)
-        {
-            createdTriggers[i] = trigger.MapToTriggerEntity(efeuValueSerializer);
-            i++;
+            createdTriggers.Add(trigger.MapToTriggerEntity(valueNodeWriter));
         }
 
-        i = 0;
-        EffectEntity[] createdEffects = new EffectEntity[effects.Count];
+        List<EffectEntity> createdEffects = [];
         foreach (EfeuMessage message in effects)
         {
-            createdEffects[i] = message.MapToEffectEntity(efeuValueSerializer);
-            i++;
+            createdEffects.Add(message.MapToEffectEntity(valueNodeWriter));
         }
-        
-        EfeuValueSerializationResult serializationResult = efeuValueSerializer.End();
-        
-        await triggerQueries.DetatchByMatterBulkAsync(context.ResolvedMatters.ToArray());
-        await triggerQueries.DetatchByGroupBulkAsync(context.CompletedGroups.ToArray());
-        await valueNodeQueries.WriteAsync(serializationResult);
-        await triggerQueries.CreateBulkAsync(createdTriggers);
-        await effectQueries.CreateBulkAsync(createdEffects);
+
+        await triggerQueries.DetatchByMatterBulkAsync(triggerMatchContext.ResolvedMatters.ToArray());
+        await triggerQueries.DetatchByGroupBulkAsync(triggerMatchContext.CompletedGroups.ToArray());
+        await triggerQueries.CreateBulkAsync(createdTriggers.ToArray());
+        await effectQueries.CreateBulkAsync(createdEffects.ToArray());
+        await valueNodeWriter.WriteAsync();
     }
 }

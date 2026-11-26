@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Efeu.Integration.Utils.Serialization;
 
 namespace Efeu.Integration;
 
@@ -23,6 +24,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEfeuEngine, EfeuEngine>();
         services.AddScoped<IBehaviourScopeCommands, BehaviourScopeCommands>();
         services.AddScoped<ValueNodeCommands>();
+        services.AddScoped<ValueNodeContext>();
         services.AddHostedService<DeduplicationKeyCleanupService>();
         services.AddHostedService<EffectExecutionService>();
     }

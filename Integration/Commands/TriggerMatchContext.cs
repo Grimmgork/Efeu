@@ -12,7 +12,7 @@ using Efeu.Integration.Utils.Serialization;
 
 namespace Efeu.Integration.Commands;
 
-internal class TriggerProcessingContext
+internal class TriggerMatchContext
 {
     public readonly HashSet<Guid> ResolvedMatters = [];
     public readonly HashSet<Guid> CompletedGroups = [];
@@ -23,25 +23,15 @@ internal class TriggerProcessingContext
 
     private readonly CachedLookup<Guid, BehaviourVersionEntity> behaviourVersionEntityCache;
     
-    private readonly IValueNodeQueries valueNodeQueries;
+    private readonly ValueNodeContext nodeContext;
     
-    private readonly EfeuValueDeserializer efeuValueDeserializer;
-    
-    public TriggerProcessingContext(TriggerEntity[] triggerEntities, IBehaviourQueries behaviourQueries, IValueNodeQueries valueNodeQueries, EfeuTrigger[] createdTriggers)
+    public TriggerMatchContext(TriggerEntity[] triggerEntities, IBehaviourQueries behaviourQueries, ValueNodeContext nodeContext, EfeuTrigger[] createdTriggers)
     {
         this.triggerEntities = triggerEntities;
         
         this.behaviourVersionEntityCache = new CachedLookup<Guid, BehaviourVersionEntity>(behaviourQueries.GetVersionsByIdsAsync, i => i.Id);
         
-        this.valueNodeQueries = valueNodeQueries;
-        
-        EfeuValueDeserializerOptions deserializerOptions = new()
-        {
-            Reader = new EfeuValueBinaryReader(),
-        };
-        
-        this.efeuValueDeserializer = EfeuValueDeserializer.Begin(deserializerOptions);
-        
+        this.nodeContext = nodeContext;
         CreatedTriggers = new HashSet<EfeuTrigger>(createdTriggers);
     }
 
@@ -89,6 +79,11 @@ internal class TriggerProcessingContext
         return result.Concat(matchingCreatedTriggers).ToArray();
     }
 
+    public Task FlushAsync()
+    {
+        return Task.CompletedTask;
+    }
+
     private async Task<EfeuTrigger[]> GetTriggersFromEntities(TriggerEntity[] entities)
     {
         var partition = entities.Partition(i => triggerLookup.ContainsKey(i));
@@ -104,10 +99,7 @@ internal class TriggerProcessingContext
             i++;
         }
         
-        EfeuValueSerializationResult serializationResult = await valueNodeQueries.ReadAsync(efeuValueDeserializer.GetNotDeserialized(hashesToLoad));
-        efeuValueDeserializer.Deserialize(serializationResult);
-        
-        EfeuValue[] values = efeuValueDeserializer.Resolve(hashesToLoad.ToArray());
+        EfeuValue[] values = await nodeContext.ReadAsync(hashesToLoad);
         
         await behaviourVersionEntityCache.GetAsync(triggerEntities.Select(i => i.BehaviourVersionId).ToArray());
 
@@ -119,7 +111,7 @@ internal class TriggerProcessingContext
             EfeuBehaviourStep behaviourStep = behaviourVersionEntity.GetPosition(triggerEntity.Position);
 
             EfeuTrigger trigger;
-            if (triggerEntity.LoopbackScope.IsEmpty)
+            if (triggerEntity.LoopbackScope.IsNil)
             {
                 trigger = triggerEntity.MapToEfeuTrigger(behaviourStep, values[i*3], values[i*3+1]);
             }

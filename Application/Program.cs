@@ -13,6 +13,7 @@ using System.Data.SQLite;
 using System.Linq;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
+using Efeu.Integration.Json;
 
 namespace Efeu.Application;
 
@@ -30,6 +31,7 @@ public class Program
                      options.JsonSerializerOptions.IncludeFields = true;
                      options.JsonSerializerOptions.Converters.Add(new EfeuValueJsonConverter());
                      options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                     options.JsonSerializerOptions.Converters.Add(new EfeuValueHashJsonConverter());
                  });
 
         SQLiteConnectionStringBuilder connBuilder = new SQLiteConnectionStringBuilder();

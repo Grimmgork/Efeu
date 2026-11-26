@@ -7,16 +7,14 @@ public readonly struct EfeuValueHash : IEquatable<EfeuValueHash>
 {
     private readonly byte[]? _data;
     private readonly int _hashCode;
-
+    
     public EfeuValueHash(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
         
         if (data.Length == 0)
         {
-            _data = null;
-            _hashCode = 0;
-            return;
+            throw new ArgumentException("data must not be empty", nameof(data));
         }
         
         _data = data;
@@ -27,13 +25,13 @@ public readonly struct EfeuValueHash : IEquatable<EfeuValueHash>
         _hashCode = hash.ToHashCode();
     }
     
-    public static EfeuValueHash Empty => default;
+    public static readonly EfeuValueHash Nil = EfeuValueSerializer.Nil();
     
-    public int Length => _data?.Length ?? 0;
+    public bool IsNil => Equals(Nil) ;
     
-    public bool IsEmpty => Length == 0;
+    public int Length => _data?.Length ?? Nil.Length;
     
-    public ReadOnlySpan<byte> Span => _data ?? Span<byte>.Empty;
+    public ReadOnlySpan<byte> Span => _data ?? Nil.Span;
     
     public bool Equals(EfeuValueHash other)
         => Span.SequenceEqual(other.Span);
@@ -42,10 +40,10 @@ public readonly struct EfeuValueHash : IEquatable<EfeuValueHash>
         => obj is EfeuValueHash other && Equals(other);
 
     public override int GetHashCode()
-        => _hashCode;
+        => _data == null ? Nil.GetHashCode() : _hashCode;
 
     public override string ToString()
-        => _data == null ? string.Empty : Convert.ToHexString(_data);
+        => _data == null ? Nil.ToString() : Convert.ToHexString(_data);
 
     public static EfeuValueHash Parse(string value)
         => new(Convert.FromHexString(value));
