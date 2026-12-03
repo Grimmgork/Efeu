@@ -8,6 +8,8 @@ using System.Data.Common;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Efeu.Runtime.Script;
+using Efeu.Runtime.Value;
 
 namespace Efeu.Integration.Foreign;
 

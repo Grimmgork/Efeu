@@ -24,7 +24,6 @@ public class EfeuRuntime
     public Guid BehaviourId;
     public Guid CorrelationId;
     public Guid CausationId;
-    public bool IsStatic;
 
     public Guid Matter;
     public Guid Group;
@@ -33,7 +32,7 @@ public class EfeuRuntime
 
     private Dictionary<EfeuBehaviourStep, string> positionLookup = new Dictionary<EfeuBehaviourStep, string>();
 
-    public EfeuRuntime(Guid correlationId, Guid causationId, Guid behaviourId, bool isImmediate, Guid matter, bool isStatic, DateTimeOffset now)
+    private EfeuRuntime(Guid correlationId, Guid causationId, Guid behaviourId, bool isImmediate, Guid matter, DateTimeOffset now)
     {
         this.CorrelationId = correlationId;
         this.IsImmediate = isImmediate;
@@ -51,7 +50,6 @@ public class EfeuRuntime
             behaviourId: behaviourId,
             isImmediate: true,
             matter: Guid.Empty,
-            isStatic: false,
             now: timestamp
         );
         runtime.Execute(steps);
@@ -67,7 +65,6 @@ public class EfeuRuntime
             behaviourId: trigger.BehaviourId,
             isImmediate: false,
             matter: message.Matter,
-            isStatic: trigger.IsStatic,
             message.Timestamp
         );
         runtime.ExecuteTrigger(trigger, message);

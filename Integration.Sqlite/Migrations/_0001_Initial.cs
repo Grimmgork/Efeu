@@ -21,7 +21,7 @@ public class _0001_Initial : IEfeuMigration
     public async Task Up()
     {
         await connection.ExecuteAsync("CREATE TABLE Behaviour (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT, Version INTEGER, UNIQUE(Name))");
-        await connection.ExecuteAsync("CREATE TABLE BehaviourVersion (Id TEXT PRIMARY KEY, BehaviourId INTEGER, Version INTEGER, Steps TEXT, FOREIGN KEY(BehaviourId) REFERENCES Behaviour(Id))");
+        await connection.ExecuteAsync("CREATE TABLE BehaviourVersion (Id TEXT PRIMARY KEY, BehaviourId INTEGER, Version INTEGER, Steps TEXT, FOREIGN KEY(BehaviourId) REFERENCES Behaviour(Id) ON DELETE CASCADE)");
         await connection.ExecuteAsync("CREATE TABLE Trigger (Id TEXT PRIMARY KEY, BehaviourVersionId TEXT, CorrelationId TEXT, CreationTime INTEGER, Input TEXT, Position TEXT, Scope TEXT, LoopbackScope TEXT, LoopbackPosition TEXT, [Group] TEXT, Type TEXT, Tag TEXT, Matter TEXT, FOREIGN KEY(BehaviourVersionId) REFERENCES BehaviourVersion(Id))");
         await connection.ExecuteAsync("CREATE TABLE Effect (Id TEXT PRIMARY KEY, Type TEXT, CorrelationId TEXT, Input TEXT, Data TEXT, CreationTime INTEGER, State TEXT, Times INTEGER, ExecutionTime INTEGER, Fault TEXT, Tag INTEGER, Matter TEXT, LockId TEXT, LockedUntil INTEGER)");
         await connection.ExecuteAsync("CREATE TABLE Lock (Name TEXT PRIMARY KEY, Bundle TEXT)");
