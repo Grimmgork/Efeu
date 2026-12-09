@@ -26,6 +26,19 @@ internal class EffectExecutionService : IHostedService
         this.scopeFactory = scopeFactory;
     }
 
+    //public async Task Test()
+    //{
+    //    using var scope = scopeFactory.CreateScope();
+    //    IEfeuUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IEfeuUnitOfWork>();
+        
+    //    await unitOfWork.BeginAsync();
+    //    await unitOfWork.LockAsync("Test");
+    //    Console.WriteLine("ENTER");
+    //    await Task.Delay(2000);
+    //    Console.WriteLine("EXIT");
+    //    await unitOfWork.CompleteAsync();
+    //}
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         CancellationToken token = cancellationTokenSource.Token;

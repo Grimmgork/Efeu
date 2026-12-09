@@ -39,18 +39,14 @@ public class Program
         connBuilder.Version = 3;
         connBuilder.PageSize = 4096;
         connBuilder.CacheSize = 10000;
-        connBuilder.JournalMode = SQLiteJournalModeEnum.Wal;
-        connBuilder.Pooling = true;
         connBuilder.LegacyFormat = false;
-        connBuilder.DefaultTimeout = 800;
-
-        builder.Services.AddScoped((services) =>
-            new SQLiteConnection(connBuilder.ToString()));
+        connBuilder.DefaultTimeout = 5000;
 
         builder.Services.AddEfeu();
         builder.Services.AddEfeuDefaultEffects();
         // builder.Services.AddEfeuSqlite("efeu", "Data Source=data.db");
-        builder.Services.AddEfeuSqlite("efeu");
+        builder.Services.AddEfeuSqlite("efeu", (services) => 
+            new SQLiteConnection(connBuilder.ToString()));
 
         var app = builder.Build();
 

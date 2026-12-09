@@ -10,154 +10,127 @@ using System.Data.SQLite;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Transactions;
 
 namespace Efeu.Integration.Sqlite;
 
-internal class UnitOfWork : IEfeuUnitOfWork, IAsyncDisposable, IDisposable
+internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
 {
     private readonly Guid id;
     private readonly DataConnection connection;
-    private readonly SQLiteConnection sqliteConnection;
 
-    private DbTransaction? transaction;
+    private DataConnectionTransaction? transaction;
+
     private HashSet<string> locks = new HashSet<string>();
     private int depth;
 
-    public UnitOfWork(DataConnection connection, SQLiteConnection sqliteConnection)
+    private bool isDisposed;
+
+    public UnitOfWork(DataConnection connection)
     {
         this.connection = connection;
-        this.sqliteConnection = sqliteConnection;
         this.id = Guid.NewGuid();
     }
 
     public async Task BeginAsync()
     {
+        if (isDisposed)
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
+        Console.WriteLine($"{id} BEGIN");
+
         if (depth == 0)
         {
-            if (sqliteConnection.State != ConnectionState.Open)
-                await sqliteConnection.OpenAsync();
-
-            transaction = await sqliteConnection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable); // Opens a transaction in IMMEDIATE mode.
         }
         depth++;
     }
 
     public async Task CompleteAsync()
     {
+        if (isDisposed) 
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
         if (depth == 0)
             throw new InvalidOperationException("No transaction is running.");
+
+        Console.WriteLine($"{id} COMPLETE {depth}");
 
         depth--;
         if (depth == 0)
         {
-            if (transaction != null)
+            try
             {
-                try
-                {
-                    // Create a command with the active transaction to delete locks
-                    using var command = sqliteConnection.CreateCommand();
-                    command.Transaction = (SQLiteTransaction)transaction;
-                    command.CommandText = "DELETE FROM \"efeu\".\"Lock\" WHERE \"Bundle\" = @Bundle";
-
-                    var param = command.CreateParameter();
-                    param.ParameterName = "@Bundle";
-                    param.Value = id;
-                    command.Parameters.Add(param);
-
-                    await command.ExecuteNonQueryAsync();
-                    await transaction.CommitAsync();
-                }
-                catch
-                {
-                    await transaction.RollbackAsync();
-                    throw;
-                }
-                finally
-                {
-                    await transaction.DisposeAsync();
-                    transaction = null;
-                    locks.Clear();
-                }
+                await connection.GetTable<LockEntity>().DeleteAsync(i => i.Bundle == id);
+                await transaction!.CommitAsync();
+                transaction!.Dispose();
+                transaction = null;
+                locks.Clear();
+            }
+            catch (Exception)
+            {
+                Dispose();
+                throw;
             }
         }
     }
 
     public async Task LockAsync(string key)
     {
+        if (isDisposed) 
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
         if (depth == 0)
             throw new InvalidOperationException("No transaction is running.");
 
-        if (locks.Contains(key))
-            return;
+        Console.WriteLine($"{id} LOCK {depth} {key}");
 
-        // Insert lock directly using a command with the active transaction
-        using var command = sqliteConnection.CreateCommand();
-        command.Transaction = transaction != null ? (SQLiteTransaction)transaction : null;
-        command.CommandText = "INSERT INTO \"efeu\".\"Lock\" (\"Name\", \"Bundle\") VALUES (@Name, @Bundle)";
+        if (!locks.Contains(key))
+        {
+            await connection.InsertAsync(new LockEntity()
+            {
+                Name = key,
+                Bundle = id
+            });
 
-        var nameParam = command.CreateParameter();
-        nameParam.ParameterName = "@Name";
-        nameParam.Value = key;
-        command.Parameters.Add(nameParam);
-
-        var bundleParam = command.CreateParameter();
-        bundleParam.ParameterName = "@Bundle";
-        bundleParam.Value = id.ToString("D");
-        command.Parameters.Add(bundleParam);
-
-        await command.ExecuteNonQueryAsync();
-        locks.Add(key);
+            locks.Add(key);
+        }
     }
 
     public async Task ResetAsync()
     {
-        if (transaction != null)
+        if (isDisposed) 
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
+        Console.WriteLine($"{id} RESET {depth}");
+
+        try
         {
-            try
+            if (transaction != null)
             {
                 await transaction.RollbackAsync();
-            }
-            catch
-            {
-                // Ignore rollback errors
-            }
-            finally
-            {
-                await transaction.DisposeAsync();
+                transaction?.Dispose();
                 transaction = null;
             }
+
+            await connection.CloseAsync();
         }
+        catch (Exception)
+        {
+            Dispose();
+            throw;
+        }
+
         depth = 0;
         locks.Clear();
-        await sqliteConnection.CloseAsync();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await ResetAsync();
     }
 
     public void Dispose()
     {
-        // Fallback for sync disposal - attempt graceful shutdown
-        // Note: This cannot call async ResetAsync(), so we do minimal cleanup
-        if (transaction != null)
-        {
-            try
-            {
-                transaction.Rollback();
-            }
-            catch
-            {
-                // Ignore rollback errors during sync disposal
-            }
-            finally
-            {
-                transaction.Dispose();
-                transaction = null;
-            }
-        }
-        depth = 0;
-        locks.Clear();
+        Console.WriteLine($"{id} DISPOSE {depth}");
+
+        isDisposed = true;
+        transaction?.Dispose();
+        transaction = null;
     }
 }
