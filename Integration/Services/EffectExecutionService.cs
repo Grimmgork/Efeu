@@ -75,20 +75,13 @@ internal class EffectExecutionService : IHostedService
         IEffectCommands effectCommands = services.GetRequiredService<IEffectCommands>();
         IEfeuUnitOfWork unitOfWork = services.GetRequiredService<IEfeuUnitOfWork>();
         IEfeuEffectProvider effectProvider = services.GetRequiredService<IEfeuEffectProvider>();
-        IValueNodeQueries valueNodeQueries = services.GetRequiredService<IValueNodeQueries>();
+        ValueNodeContext valueNodeContext = services.GetRequiredService<ValueNodeContext>();
 
         EffectEntity? effect = await FindAndLockEffect(effectQueries, workerId, token);
         if (effect is null)
             return 0;
         
-        EfeuValueDeserializerOptions deserializerOptions = new EfeuValueDeserializerOptions()
-        {
-            Reader = new EfeuValueBinaryReader()
-        };
-                
-        EfeuValueSerializationResult deserializationResult = await valueNodeQueries.ReadAsync([effect.Input]);
-        EfeuValue[] deserialized = EfeuValueDeserializer.Deserialize(deserializationResult, deserializerOptions);
-
+        EfeuValue[] deserialized = await valueNodeContext.ReadAsync([effect.Input]);
         DateTimeOffset executionTime = DateTime.Now;
         try
         {
@@ -101,16 +94,9 @@ internal class EffectExecutionService : IHostedService
                 EfeuEffectExecutionContext context = new EfeuEffectExecutionContext(effect.Id, effect.CorrelationId, executionTime, effect.Times, deserialized[0]);
 
                 await effectInstance.RunAsync(context, token);
-
-                EfeuValueSerializerOptions serializerOptions = new EfeuValueSerializerOptions()
-                {
-                    Writer = new EfeuValueBinaryWriter(),
-                    Hasher = new Sha256EfeuValueHasher()
-                };
                 
-                EfeuValueSerializationResult serializationResult = EfeuValueSerializer.Serialize([context.Output], serializerOptions);
-                await valueNodeQueries.WriteAsync(serializationResult);
-                await effectQueries.CompleteEffectWithResultAndUnlockAsync(workerId, effect.Id, DateTime.Now, serializationResult.Hashes[0]);
+                EfeuValueHash[] serialized = await valueNodeContext.WriteAsync([context.Output]);
+                await effectQueries.CompleteEffectWithResultAndUnlockAsync(workerId, effect.Id, DateTime.Now, serialized[0]);
             }
             else
             {

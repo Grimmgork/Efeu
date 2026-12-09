@@ -39,7 +39,6 @@ public class _0001_Initial : IEfeuMigration
         await connection.ExecuteAsync("DROP TABLE BahaviourVersion");
         await connection.ExecuteAsync("DROP TABLE Behaviour");
         await connection.ExecuteAsync("DROP TABLE DeduplicationKey");
-        await connection.ExecuteAsync("DROP TABLE BehaviourScope");
         await connection.ExecuteAsync("DROP TABLE ValueNode");
         await connection.ExecuteAsync("DROP TABLE ValueNodeReference");
     }
