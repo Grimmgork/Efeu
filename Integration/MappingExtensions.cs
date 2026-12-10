@@ -55,7 +55,7 @@ public static class MappingExtensions
 
     public static EfeuTrigger MapToEfeuTrigger(this TriggerEntity entity, EfeuBehaviourStep step, EfeuValue inputValue, EfeuValue scopeValue, EfeuBehaviourStep loopbackStep, EfeuValue loopbackScopeValue)
     {
-        EfeuRuntimeLoopback loopback = new EfeuRuntimeLoopback(entity.LoopbackPosition, loopbackStep, new EfeuRuntimeScope(loopbackScopeValue.AsHash().Hash));
+        EfeuRuntimeClosure loopback = new EfeuRuntimeClosure(entity.LoopbackPosition, loopbackStep, new EfeuRuntimeScope(loopbackScopeValue.AsHash().Hash));
         EfeuRuntimeScope runtimeScope = new EfeuRuntimeScope(scopeValue.AsHash().Hash, loopback);
         
         return new EfeuTrigger()

@@ -60,11 +60,26 @@ internal class Program
                 Name = "A"
             },
             new () {
+                Kind = EfeuBehaviourStepKind.Method,
+                Name = "EmitC",
+                Do = [
+                    new () {
+                        Name = "C",
+                        Kind = EfeuBehaviourStepKind.Emit
+                    }
+                ]
+            },
+            //new () {
+            //    Kind = EfeuBehaviourStepKind.Call,
+            //    Name = "EmitC",
+            //},
+            new () {
                 Kind = EfeuBehaviourStepKind.On,
                 Name = "A",
                 Do = [
                     new () {
                         Kind = EfeuBehaviourStepKind.Loop,
+                        ArgumentName = "@",
                         Do = [
                             new () {
                                 Kind = EfeuBehaviourStepKind.If,

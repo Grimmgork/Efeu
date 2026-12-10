@@ -30,8 +30,6 @@ public class EfeuRuntime
 
     public bool Skipped;
 
-    private Dictionary<EfeuBehaviourStep, string> positionLookup = new Dictionary<EfeuBehaviourStep, string>();
-
     private EfeuRuntime(Guid correlationId, Guid causationId, Guid behaviourId, bool isImmediate, Guid matter, DateTimeOffset now)
     {
         this.CorrelationId = correlationId;
@@ -116,7 +114,7 @@ public class EfeuRuntime
     private void RunSteps(EfeuBehaviourStep[] steps, string position, EfeuRuntimeScope parentScope)
     {
         Dictionary<EfeuBehaviourStep, int> indexLookup = new Dictionary<EfeuBehaviourStep, int>();
-        List<EfeuBehaviourStep> executableSteps = [];
+        List<EfeuBehaviourStep> stepsToRun = [];
         EfeuRuntimeScope scope = parentScope;
         for (int i = 0; i < steps.Length; i++)
         {
@@ -125,14 +123,18 @@ public class EfeuRuntime
             {
                 scope = scope.With(step.Name, step.Input.Evaluate(scope));
             }
+            else if (step.Kind == EfeuBehaviourStepKind.Method)
+            {
+                scope = scope.PushMethod(step.Name, step, $"{position}/{i}");
+            }
             else
             {
                 indexLookup.Add(step, i);
-                executableSteps.Add(step);
+                stepsToRun.Add(step);
             }
         }
 
-        foreach (EfeuBehaviourStep step in executableSteps)
+        foreach (EfeuBehaviourStep step in stepsToRun)
         {
             int index = indexLookup[step];
             RunStep(step, $"{position}/{index}", scope);
@@ -177,6 +179,16 @@ public class EfeuRuntime
         {
             RunNextStep(step, position, scope);
         }
+        else if (step.Kind == EfeuBehaviourStepKind.Call)
+        {
+            RunCallStep(step, position, scope);
+        }
+    }
+
+    private void RunCallStep(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)
+    {
+        EfeuRuntimeClosure closure = scope.Methods[step.Name];
+        RunSteps(closure.Step.Do, closure.Position, closure.Scope);
     }
 
     private void RunEmitStep(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)
@@ -244,7 +256,7 @@ public class EfeuRuntime
 
     private void RunLoopStep(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)
     {
-        RunSteps(step.Do, $"{position}/Do", scope.PushLoopback(step, position, scope));
+        RunSteps(step.Do, $"{position}/Do", scope.PushLoopback(step, position));
     }
 
     private void RunNextStep(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)

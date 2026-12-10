@@ -20,7 +20,9 @@ public enum EfeuBehaviourStepKind
     For,
     Loop,
     Next,
-    On // also await any
+    On, // also await any
+    Method, // define a method
+    Call // Call a defined method
 }
 
 public class EfeuBehaviourStep
