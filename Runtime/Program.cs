@@ -69,10 +69,10 @@ internal class Program
                     }
                 ]
             },
-            //new () {
-            //    Kind = EfeuBehaviourStepKind.Call,
-            //    Name = "EmitC",
-            //},
+            new () {
+                Kind = EfeuBehaviourStepKind.Call,
+                Name = "EmitC",
+            },
             new () {
                 Kind = EfeuBehaviourStepKind.On,
                 Name = "A",
