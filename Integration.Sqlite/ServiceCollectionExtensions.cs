@@ -200,14 +200,19 @@ public static class ServiceCollectionExtensions
         services.AddEfeuSqliteServices();
     }
     
-    public static void AddEfeuSqlite(this IServiceCollection services, string schema)
+    public static void AddEfeuSqlite(this IServiceCollection services, string schema, Func<IServiceProvider, SQLiteConnection>? connectionFactory = null)
     {
+        if (connectionFactory == null)
+        {
+            connectionFactory = (services) => services.GetRequiredService<SQLiteConnection>();
+        }
+
         MappingSchema mappingSchema = ConfigureMappingSchema(schema);
         services.AddScoped((serviceProvider) =>
         {
             var options = new DataOptions()
                 .UseDataProvider(SQLiteTools.GetDataProvider(SQLiteProvider.System))
-                .UseConnection(serviceProvider.GetRequiredService<SQLiteConnection>())
+                .UseConnection(connectionFactory(serviceProvider))
                 .UseMappingSchema(mappingSchema)
                 .UseAfterConnectionOpened(AfterConnectionOpened);
             return new DataConnection(options);
@@ -225,7 +230,6 @@ public static class ServiceCollectionExtensions
 
     private static void AddEfeuSqliteServices(this IServiceCollection services)
     {
-        services.AddScoped<UnitOfWork>();
         services.AddScoped<IEfeuUnitOfWork, UnitOfWork>();
         services.AddScoped<IBehaviourQueries, BehaviourQueries>();
         services.AddScoped<ITriggerQueries, TriggerQueries>();

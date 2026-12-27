@@ -4,13 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Xml.Linq;
 
 namespace Efeu.Runtime;
 
-public class EfeuRuntimeLoopback
+public class EfeuRuntimeClosure
 {
     public readonly string Position;
 
@@ -18,7 +15,7 @@ public class EfeuRuntimeLoopback
 
     public readonly EfeuRuntimeScope Scope;
 
-    public EfeuRuntimeLoopback(string position, EfeuBehaviourStep step, EfeuRuntimeScope scope)
+    public EfeuRuntimeClosure(string position, EfeuBehaviourStep step, EfeuRuntimeScope scope)
     {
         this.Position = position;
         this.Step = step;
@@ -29,20 +26,22 @@ public class EfeuRuntimeLoopback
 public class EfeuRuntimeScope
 {
     public readonly ImmutableDictionary<string, EfeuValue> Constants;
-
-    public readonly EfeuRuntimeLoopback? Loopback;
+    public readonly ImmutableDictionary<string, EfeuRuntimeClosure> Methods;
+    public readonly EfeuRuntimeClosure? Loopback;
 
     public static readonly EfeuRuntimeScope Empty = new EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue>.Empty);
 
     public EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue> constants)
     {
         this.Constants = constants;
+        this.Methods = [];
     }
 
-    public EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue> constants, EfeuRuntimeLoopback? loopback)
+    public EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue> constants, EfeuRuntimeClosure? loopback, ImmutableDictionary<string, EfeuRuntimeClosure> methods)
     {
         this.Constants = constants;
         this.Loopback = loopback;
+        this.Methods = methods;
     }
 
     public EfeuValue Get(string name)
@@ -52,21 +51,21 @@ public class EfeuRuntimeScope
 
     public EfeuRuntimeScope With(string name, EfeuValue value)
     {
-        return new EfeuRuntimeScope(Constants.SetItem(name, value), Loopback);
+        return new EfeuRuntimeScope(Constants.SetItem(name, value), Loopback, Methods);
     }
 
-    public EfeuRuntimeScope With(string name, Func<EfeuValue, EfeuValue> func)
+    public EfeuRuntimeScope PushMethod(string name, EfeuBehaviourStep step, string position)
     {
-        return new EfeuRuntimeScope(Constants.SetItem(name, func(Constants[name])), Loopback);
+        return new EfeuRuntimeScope(Constants, Loopback, Methods.SetItem(name, new EfeuRuntimeClosure(position, step, this)));
     }
 
-    public EfeuRuntimeScope PushLoopback(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)
+    public EfeuRuntimeScope PushLoopback(EfeuBehaviourStep step, string position)
     {
         if (step.ArgumentName == null)
             throw new InvalidOperationException();
         
-        EfeuRuntimeLoopback loopback = new EfeuRuntimeLoopback(position, step, scope);
-        return new EfeuRuntimeScope(Constants.SetItem(step.ArgumentName, EfeuArray.Empty), loopback);
+        EfeuRuntimeClosure loopback = new EfeuRuntimeClosure(position, step, this);
+        return new EfeuRuntimeScope(Constants.SetItem(step.ArgumentName, EfeuArray.Empty), loopback, Methods);
     }
 
     public EfeuRuntimeScope PushLoopbackIteration(EfeuValue value)
@@ -77,8 +76,8 @@ public class EfeuRuntimeScope
         if (Loopback.Step.ArgumentName == null)
             throw new InvalidOperationException();
 
-        EfeuRuntimeLoopback loopback = new EfeuRuntimeLoopback(Loopback.Position, Loopback.Step, Loopback.Scope);
+        EfeuRuntimeClosure loopback = new EfeuRuntimeClosure(Loopback.Position, Loopback.Step, Loopback.Scope);
         EfeuValue iterator = Constants[Loopback.Step.ArgumentName];
-        return new EfeuRuntimeScope(Loopback.Scope.Constants.SetItem(Loopback.Step.ArgumentName, iterator.AsArray().Push(value)), loopback);
+        return new EfeuRuntimeScope(Loopback.Scope.Constants.SetItem(Loopback.Step.ArgumentName, iterator.AsArray().Push(value)), loopback, Methods);
     }
 }

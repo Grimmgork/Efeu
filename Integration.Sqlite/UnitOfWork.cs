@@ -19,11 +19,12 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
     private readonly Guid id;
     private readonly DataConnection connection;
 
-    private TransactionScope? scope;
-
+    private DataConnectionTransaction? transaction;
 
     private HashSet<string> locks = new HashSet<string>();
     private int depth;
+
+    private bool isDisposed;
 
     public UnitOfWork(DataConnection connection)
     {
@@ -31,26 +32,29 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
         this.id = Guid.NewGuid();
     }
 
-    public Task BeginAsync()
+    public async Task BeginAsync()
     {
+        if (isDisposed)
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
+        Console.WriteLine($"{id} BEGIN");
+
         if (depth == 0)
         {
-            TransactionOptions options = new TransactionOptions
-            {
-                IsolationLevel = System.Transactions.IsolationLevel.ReadCommitted,
-                Timeout = TransactionManager.DefaultTimeout
-            };
-
-            scope = new TransactionScope(TransactionScopeOption.Required, options, TransactionScopeAsyncFlowOption.Enabled);
+            transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable); // Opens a transaction in IMMEDIATE mode.
         }
         depth++;
-        return Task.CompletedTask;
     }
 
     public async Task CompleteAsync()
     {
+        if (isDisposed) 
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
         if (depth == 0)
             throw new InvalidOperationException("No transaction is running.");
+
+        Console.WriteLine($"{id} COMPLETE {depth}");
 
         depth--;
         if (depth == 0)
@@ -58,42 +62,75 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
             try
             {
                 await connection.GetTable<LockEntity>().DeleteAsync(i => i.Bundle == id);
-                scope?.Complete();
+                await transaction!.CommitAsync();
+                transaction!.Dispose();
+                transaction = null;
+                locks.Clear();
             }
-            finally
+            catch (Exception)
             {
-                scope?.Dispose();
+                Dispose();
+                throw;
             }
         }
     }
 
     public async Task LockAsync(string key)
     {
+        if (isDisposed) 
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
         if (depth == 0)
             throw new InvalidOperationException("No transaction is running.");
 
-        if (locks.Contains(key))
-            return;
+        Console.WriteLine($"{id} LOCK {depth} {key}");
 
-        await connection.InsertAsync(new LockEntity()
+        if (!locks.Contains(key))
         {
-            Name = key,
-            Bundle = id
-        });
+            await connection.InsertAsync(new LockEntity()
+            {
+                Name = key,
+                Bundle = id
+            });
 
-        locks.Add(key);
+            locks.Add(key);
+        }
     }
 
-    public Task ResetAsync()
+    public async Task ResetAsync()
     {
-        scope?.Dispose();
+        if (isDisposed) 
+            throw new ObjectDisposedException(nameof(UnitOfWork));
+
+        Console.WriteLine($"{id} RESET {depth}");
+
+        try
+        {
+            if (transaction != null)
+            {
+                await transaction.RollbackAsync();
+                transaction?.Dispose();
+                transaction = null;
+            }
+
+            await connection.CloseAsync();
+        }
+        catch (Exception)
+        {
+            Dispose();
+            throw;
+        }
+
         depth = 0;
         locks.Clear();
-        return connection.CloseAsync();
     }
 
     public void Dispose()
     {
-        scope?.Dispose();
+        Console.WriteLine($"{id} DISPOSE {depth}");
+
+        isDisposed = true;
+        transaction?.Dispose();
+        transaction = null;
     }
 }
