@@ -44,7 +44,7 @@ internal class EffectExecutionService : IHostedService
         CancellationToken token = cancellationTokenSource.Token;
 
         List<Task> workers = new List<Task>();
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 10; i++)
         {
             workers.Add(Task.Run(async () =>
             {
@@ -89,10 +89,12 @@ internal class EffectExecutionService : IHostedService
         IEfeuUnitOfWork unitOfWork = services.GetRequiredService<IEfeuUnitOfWork>();
         IEfeuEffectProvider effectProvider = services.GetRequiredService<IEfeuEffectProvider>();
         ValueNodeContext valueNodeContext = services.GetRequiredService<ValueNodeContext>();
-
+        
         EffectEntity? effect = await FindAndLockEffect(effectQueries, workerId, token);
         if (effect is null)
             return 0;
+
+        await unitOfWork.ResetAsync();
         
         EfeuValue[] deserialized = await valueNodeContext.ReadAsync([effect.Input]);
         DateTimeOffset executionTime = DateTime.Now;

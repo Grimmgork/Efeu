@@ -37,8 +37,6 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
         if (isDisposed)
             throw new ObjectDisposedException(nameof(UnitOfWork));
 
-        Console.WriteLine($"{id} BEGIN");
-
         if (depth == 0)
         {
             transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable); // Opens a transaction in IMMEDIATE mode.
@@ -53,8 +51,6 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
 
         if (depth == 0)
             throw new InvalidOperationException("No transaction is running.");
-
-        Console.WriteLine($"{id} COMPLETE {depth}");
 
         depth--;
         if (depth == 0)
@@ -83,8 +79,6 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
         if (depth == 0)
             throw new InvalidOperationException("No transaction is running.");
 
-        Console.WriteLine($"{id} LOCK {depth} {key}");
-
         if (!locks.Contains(key))
         {
             await connection.InsertAsync(new LockEntity()
@@ -101,8 +95,6 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
     {
         if (isDisposed) 
             throw new ObjectDisposedException(nameof(UnitOfWork));
-
-        Console.WriteLine($"{id} RESET {depth}");
 
         try
         {
@@ -127,8 +119,6 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
 
     public void Dispose()
     {
-        Console.WriteLine($"{id} DISPOSE {depth}");
-
         isDisposed = true;
         transaction?.Dispose();
         transaction = null;
