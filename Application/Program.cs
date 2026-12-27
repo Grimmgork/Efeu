@@ -34,23 +34,23 @@ public class Program
                      options.JsonSerializerOptions.Converters.Add(new EfeuValueHashJsonConverter());
                  });
 
-        SQLiteConnectionStringBuilder connBuilder = new SQLiteConnectionStringBuilder();
-        connBuilder.DataSource = "data.db";
-        connBuilder.Version = 3;
-        connBuilder.PageSize = 4096;
-        connBuilder.CacheSize = 10000;
-        connBuilder.JournalMode = SQLiteJournalModeEnum.Wal;
-        connBuilder.Pooling = true;
-        connBuilder.LegacyFormat = false;
-        connBuilder.DefaultTimeout = 800;
-
-        builder.Services.AddScoped((services) =>
-            new SQLiteConnection(connBuilder.ToString()));
+        // SQLiteConnectionStringBuilder connBuilder = new SQLiteConnectionStringBuilder();
+        // connBuilder.DataSource = "data.db";
+        // connBuilder.Version = 3;
+        // connBuilder.PageSize = 4096;
+        // connBuilder.CacheSize = 10000;
+        // connBuilder.JournalMode = SQLiteJournalModeEnum.Wal;
+        // connBuilder.Pooling = true;
+        // connBuilder.LegacyFormat = false;
+        // connBuilder.DefaultTimeout = 800;
+        //
+        // builder.Services.AddScoped((services) =>
+        //     new SQLiteConnection(connBuilder.ToString()));
 
         builder.Services.AddEfeu();
         builder.Services.AddEfeuDefaultEffects();
-        // builder.Services.AddEfeuSqlite("efeu", "Data Source=data.db");
-        builder.Services.AddEfeuSqlite("efeu");
+        builder.Services.AddEfeuSqlite("efeu", "Data Source=data.db");
+        // builder.Services.AddEfeuSqlite("efeu");
 
         var app = builder.Build();
 

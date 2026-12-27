@@ -18,7 +18,6 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
 {
     private readonly Guid id;
     private readonly DataConnection connection;
-    private readonly SQLiteConnection sqliteConnection;
 
     private TransactionScope? scope;
 
@@ -26,10 +25,9 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
     private HashSet<string> locks = new HashSet<string>();
     private int depth;
 
-    public UnitOfWork(DataConnection connection, SQLiteConnection sqliteConnection)
+    public UnitOfWork(DataConnection connection)
     {
         this.connection = connection;
-        this.sqliteConnection = sqliteConnection;
         this.id = Guid.NewGuid();
     }
 
@@ -91,7 +89,7 @@ internal class UnitOfWork : IEfeuUnitOfWork, IDisposable
         scope?.Dispose();
         depth = 0;
         locks.Clear();
-        return sqliteConnection.CloseAsync();
+        return connection.CloseAsync();
     }
 
     public void Dispose()
