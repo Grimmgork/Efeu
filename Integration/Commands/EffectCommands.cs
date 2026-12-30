@@ -103,6 +103,13 @@ internal class EffectCommands : IEffectCommands
         await unitOfWork.CompleteAsync();
     }
 
+    public async Task SendMessagesAsync(EfeuMessage[] messages)
+    {
+        // validate
+        // deduplicate
+        
+    }
+
     public async Task SendMessageDeduplicatedAsync(EfeuMessage message)
     {
         if (message.Id == Guid.Empty)
@@ -119,19 +126,18 @@ internal class EffectCommands : IEffectCommands
         {
             message.CorrelationId = Guid.NewGuid();
         }
-
-        await unitOfWork.BeginAsync();
-        await unitOfWork.LockAsync("Trigger");
+        
         if (message.Tag == EfeuMessageTag.Effect)
         {
             await CreateEffect(message);
         }
         else
         {
+            await unitOfWork.BeginAsync();
+            await unitOfWork.LockAsync("Trigger");
             await ProcessMessagesAsync([message], []);
+            await unitOfWork.CompleteAsync();
         }
-
-        await unitOfWork.CompleteAsync();
     }
 
     private async Task ProcessMessagesAsync(EfeuMessage[] messages, EfeuTrigger[] additionalTriggers)

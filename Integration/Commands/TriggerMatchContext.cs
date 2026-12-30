@@ -79,11 +79,6 @@ internal class TriggerMatchContext
         return result.Concat(matchingCreatedTriggers).ToArray();
     }
 
-    public Task FlushAsync()
-    {
-        return Task.CompletedTask;
-    }
-
     private async Task<EfeuTrigger[]> GetTriggersFromEntities(TriggerEntity[] entities)
     {
         var partition = entities.Partition(i => triggerLookup.ContainsKey(i));

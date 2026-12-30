@@ -125,7 +125,7 @@ public class EfeuRuntime
             }
             else if (step.Kind == EfeuBehaviourStepKind.Method)
             {
-                scope = scope.PushMethod(step.Name, step, $"{position}/{i}");
+                scope = scope.WithMethod(step.Name, step, $"{position}/{i}");
             }
             else
             {
@@ -256,7 +256,7 @@ public class EfeuRuntime
 
     private void RunLoopStep(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)
     {
-        RunSteps(step.Do, $"{position}/Do", scope.PushLoopback(step, position));
+        RunSteps(step.Do, $"{position}/Do", scope.WithLoopback(step, position));
     }
 
     private void RunNextStep(EfeuBehaviourStep step, string position, EfeuRuntimeScope scope)
@@ -264,7 +264,7 @@ public class EfeuRuntime
         if (scope.Loopback != null)
         {
             EfeuValue item = step.Input.Evaluate(scope);
-            RunSteps(scope.Loopback.Step.Do, $"{scope.Loopback.Position}/Do", scope.PushLoopbackIteration(item));
+            RunSteps(scope.Loopback.Step.Do, $"{scope.Loopback.Position}/Do", scope.WithLoopbackIteration(item));
         }
     }
 
