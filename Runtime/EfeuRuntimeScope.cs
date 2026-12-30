@@ -10,26 +10,17 @@ namespace Efeu.Runtime;
 public class EfeuRuntimeClosure(string position, EfeuBehaviourStep step, EfeuRuntimeScope scope)
 {
     public readonly string Position = position;
-
     public readonly EfeuBehaviourStep Step = step;
-
     public readonly EfeuRuntimeScope Scope = scope;
 }
 
-public class EfeuRuntimeScope
+public class EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue> constants, ImmutableDictionary<string, EfeuRuntimeClosure> methods, EfeuRuntimeClosure? loopback)
 {
-    public readonly ImmutableDictionary<string, EfeuValue> Constants;
-    public readonly ImmutableDictionary<string, EfeuRuntimeClosure> Methods;
-    public readonly EfeuRuntimeClosure? Loopback;
+    public readonly ImmutableDictionary<string, EfeuValue> Constants = constants;
+    public readonly ImmutableDictionary<string, EfeuRuntimeClosure> Methods = methods;
+    public readonly EfeuRuntimeClosure? Loopback = loopback;
 
-    public static readonly EfeuRuntimeScope Empty = new EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue>.Empty, ImmutableDictionary<string, EfeuRuntimeClosure>.Empty, null);
-
-    public EfeuRuntimeScope(ImmutableDictionary<string, EfeuValue> constants, ImmutableDictionary<string, EfeuRuntimeClosure> methods, EfeuRuntimeClosure? loopback)
-    {
-        this.Constants = constants;
-        this.Loopback = loopback;
-        this.Methods = methods;
-    }
+    public static readonly EfeuRuntimeScope Empty = new (ImmutableDictionary<string, EfeuValue>.Empty, ImmutableDictionary<string, EfeuRuntimeClosure>.Empty, null);
 
     public EfeuValue Get(string name)
     {
